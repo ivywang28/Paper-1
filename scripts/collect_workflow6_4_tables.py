@@ -39,8 +39,15 @@ def main() -> None:
     category_metrics: list[dict[str, Any]] = []
     decomposition_rows: list[dict[str, Any]] = []
     caveat_rows: list[dict[str, Any]] = []
-    failures: list[dict[str, Any]] = []
+    failures: list[dict[str, Any]] = read_jsonl(results_dir / "failure_log.jsonl")
+    run_failed_categories = {
+        str(row.get("category"))
+        for row in failures
+        if row.get("stage") == "run_category"
+    }
     for category in args.categories:
+        if category in run_failed_categories:
+            continue
         out_dir = category_root / category
         if not out_dir.exists():
             failures.append({"category": category, "stage": "collect", "reason": "category output directory missing", "output_dir": str(out_dir)})
@@ -89,6 +96,8 @@ def decomposition_row(category: str, evidence: str, summary: dict[str, Any], cat
 
 
 def prefix_for_evidence(evidence: str) -> str:
+    if evidence == OFFICIAL_BRANCHES["H_geo"]:
+        return "H_geo_repair"
     for prefix, name in OFFICIAL_BRANCHES.items():
         if evidence == name:
             return prefix
@@ -143,7 +152,7 @@ def report_text(overall: dict[str, Any], rows: list[dict[str, Any]], caveats: li
         "## Category Metrics",
     ]
     for row in rows:
-        lines.append(f"- {row.get('category')}: H_rgb AUPRO={fmt(row.get('H_rgb_AUPRO'))}, H_geo repair AUPRO={fmt(row.get('H_geo_AUPRO'))}, cross-only AUPRO={fmt(row.get('H_cross_crossonly_AUPRO'))}.")
+        lines.append(f"- {row.get('category')}: H_rgb AUPRO={fmt(row.get('H_rgb_AUPRO'))}, H_geo repair AUPRO={fmt(row.get('H_geo_repair_AUPRO'))}, cross-only AUPRO={fmt(row.get('H_cross_crossonly_AUPRO'))}.")
     lines.extend(["", "## Category Caveats"])
     for row in caveats:
         lines.append(f"- {row.get('category')}: {row.get('category_caveat')}.")
@@ -195,6 +204,20 @@ def fmt(value: Any) -> str:
 def write_json(path: Path, payload: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+
+
+def read_jsonl(path: Path) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    rows: list[dict[str, Any]] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:
+            rows.append({"stage": "read_failure_log", "reason": "invalid jsonl line", "line": line})
+    return rows
 
 
 if __name__ == "__main__":

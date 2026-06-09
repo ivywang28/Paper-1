@@ -28,12 +28,13 @@ CATEGORIES=(
   tire
 )
 
-mkdir -p "${RESULTS_DIR}/categories"
+SCRIPT_RUNNER="${BASH:-bash}"
 FAILURE_LOG="${RESULTS_DIR}/failure_log.jsonl"
-: > "${FAILURE_LOG}"
+RESULTS_DIR="${RESULTS_DIR}" python -c "import os; from pathlib import Path; root=Path(os.environ['RESULTS_DIR']); (root / 'categories').mkdir(parents=True, exist_ok=True); (root / 'logs').mkdir(parents=True, exist_ok=True); (root / 'failure_log.jsonl').write_text('', encoding='utf-8')"
 
 for category in "${CATEGORIES[@]}"; do
   echo "[category] ${category}"
+  LOG_PATH="${RESULTS_DIR}/logs/${category}.log"
   if ! CATEGORY="${category}" \
     SINGLE_INPUT_DIR="${SINGLE_INPUT_DIR}" \
     DINOV2_CACHE="${DINOV2_CACHE}" \
@@ -44,8 +45,11 @@ for category in "${CATEGORIES[@]}"; do
     RESUME="${RESUME}" \
     SEED="${SEED}" \
     FULL_CATEGORY=1 \
-    bash scripts/run_workflow6_4_single_category.sh; then
-    printf '{"category":"%s","stage":"run_category","reason":"command failed"}\n' "${category}" >> "${FAILURE_LOG}"
+    "${SCRIPT_RUNNER}" scripts/run_workflow6_4_single_category.sh > "${LOG_PATH}" 2>&1; then
+    printf '{"category":"%s","stage":"run_category","reason":"command failed","log_path":"%s"}\n' "${category}" "${LOG_PATH}" >> "${FAILURE_LOG}"
+    python -c "from pathlib import Path; p=Path(r'''${LOG_PATH}'''); lines=p.read_text(encoding='utf-8', errors='replace').splitlines() if p.exists() else []; print('\n'.join(lines[-20:]))" || true
+  else
+    python -c "from pathlib import Path; p=Path(r'''${LOG_PATH}'''); lines=p.read_text(encoding='utf-8', errors='replace').splitlines() if p.exists() else []; print('\n'.join(lines[-5:]))" || true
   fi
 done
 

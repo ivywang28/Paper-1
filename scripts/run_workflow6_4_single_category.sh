@@ -19,7 +19,7 @@ if [[ "${RESUME}" == "1" && -f "${OUTPUT_DIR}/metrics.json" && -f "${OUTPUT_DIR}
   exit 0
 fi
 
-mkdir -p "${OUTPUT_DIR}"
+python -c "from pathlib import Path; Path(r'''${OUTPUT_DIR}''').mkdir(parents=True, exist_ok=True)"
 
 cmd=(
   python -B workflows/workflow6_4_support_normal_residual_evidence.py
@@ -31,7 +31,6 @@ cmd=(
   --categories "${CATEGORY}"
   --support_repeats "${SUPPORT_REPEATS}"
   --seed "${SEED}"
-  --eval_max_sides
 )
 
 if [[ "${FULL_CATEGORY}" == "1" ]]; then
@@ -40,6 +39,7 @@ else
   cmd+=(--extended_min_queries_per_category "${MIN_QUERIES_PER_CATEGORY:-5}")
 fi
 
+cmd+=(--eval_max_sides)
 for side in ${EVAL_MAX_SIDES}; do
   cmd+=("${side}")
 done
