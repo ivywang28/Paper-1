@@ -1,0 +1,72 @@
+workflow: workflow6_4_official_repaired_baseline
+purpose: freeze Workflow 6.4 repaired residual evidence for MVTec 3D-AD full benchmark
+
+paths:
+  single_input_dir: outputs/residual_disentanglement_dinov2_singlelayer_surface_adapter_vfilter_probe
+  dinov2_cache: outputs/residual_disentanglement_dinov2_surface_adapter_vfilter/feature_cache
+  full_benchmark_output_dir: results/workflow6_4_full_mvtec3d
+  repaired_subset_output_dir: outputs/workflow6_4_geo_cross_repair_real_verify
+  report_path: reports/workflow6_4_geo_cross_repair_report.md
+
+official_evidence_modules:
+  H_rgb: H_rgb_sn_residual
+  H_geo_diagnostic_repair: H_geo_normal_subspace_deviation_v2_region
+  H_geo_stable_field: H_geo_stable_field
+  H_cross_main: C1_Relation_MLP_Memory
+  H_cross_decomposition_diagnostic: H_cross_crossonly_memory_residual
+  H_cross_mapping_refined_diagnostic: H_cross_rgb_to_geo_residual__mapping_residual_field
+
+full_benchmark:
+  categories:
+    - bagel
+    - cable_gland
+    - carrot
+    - cookie
+    - dowel
+    - foam
+    - peach
+    - potato
+    - rope
+    - tire
+  query_selection: all manifest test rows for each category
+  support_shots: [1, 3, 5]
+  support_repeats: 3
+  main_eval_max_side: 320
+  optional_eval_max_side: 192
+  random_seed: 0
+  resume_granularity: category output directory
+
+repaired_subset:
+  categories: [bagel, cable_gland, dowel]
+  support_shots: [1, 3]
+  support_repeats: 3
+  eval_max_sides: [192, 320]
+  extended_min_queries_per_category: 5
+  expected_status: supported
+
+required_outputs_per_run:
+  - metadata.json
+  - metrics.json
+  - maps.npz
+  - report.md
+
+full_benchmark_outputs:
+  output_dir: results/workflow6_4_full_mvtec3d
+  files:
+    - category_metrics.json
+    - overall_metrics.json
+    - evidence_decomposition_table.json
+    - category_caveat_table.json
+    - full_benchmark_report.md
+    - failure_log.json
+
+scope_lock:
+  no_final_fusion: true
+  no_router_or_gating: true
+  no_text_anchor: true
+  no_new_geo_backbone: true
+  no_diffusion_ref_or_cfa: true
+  no_test_set_tuning: true
+
+category_caveats:
+  cable_gland: keep missing depth / boundary artifact caveat until full benchmark confirms stability

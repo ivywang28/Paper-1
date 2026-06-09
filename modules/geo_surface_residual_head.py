@@ -18,6 +18,7 @@ class GeoResidualHeadConfig:
     memory_mode: str = "position"
     distance: str = "knn"
     k_neighbors: int = 1
+    neighbor_radius: int = 0
     calibration: str = "position_mad"
     valid_aware: bool = True
     valid_ratio_filter_quantile: float | None = 10.0
@@ -50,6 +51,7 @@ class GeoSurfaceResidualHead:
             mode=cfg.memory_mode,  # type: ignore[arg-type]
             distance=cfg.distance,  # type: ignore[arg-type]
             k_neighbors=cfg.k_neighbors,
+            neighbor_radius=cfg.neighbor_radius,
             support_valid_ratio=None if support_bank is None else support_bank.valid_ratio,
             valid_ratio_filter_quantile=cfg.valid_ratio_filter_quantile,
         )

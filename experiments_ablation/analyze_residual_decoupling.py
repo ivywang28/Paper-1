@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 """
 Analyze whether RGB, 3D and cross-modal residual evidence maps are decoupled.
@@ -545,51 +545,6 @@ def save_contact_sheet(npz_path: Path, out_path: Path, title: str) -> bool:
     return True
 
 
-
-def save_gt_true_positive_visualizations(
-    gt_rows: list[dict[str, Any]],
-    input_dir: Path,
-    output_dir: Path,
-) -> list[dict[str, Any]]:
-    visual_rows: list[dict[str, Any]] = []
-    seen: set[tuple[str, str, str, str]] = set()
-    for row in gt_rows:
-        if safe_int(row.get("target_true_positive")) != 1:
-            continue
-        key = (
-            str(row.get("category", "")),
-            str(row.get("defect_type", "")),
-            str(row.get("sample_id", "")),
-            str(row.get("target_branch", "")),
-        )
-        if key in seen:
-            continue
-        seen.add(key)
-        npz_path = resolve_output_path(str(row.get("npz_path", "")), input_dir)
-        target = str(row.get("target_branch", ""))
-        out_path = (
-            output_dir
-            / "gt_true_positive_visualizations"
-            / target
-            / f"{row.get('category','cat')}_{row.get('defect_type','defect')}_{row.get('sample_id','id')}.png"
-        )
-        title = (
-            f"{target} TP {row.get('category','')} {row.get('defect_type','')} {row.get('sample_id','')} "
-            f"precision={safe_float(row.get(target + '_gt_topk_precision')):.3f} "
-            f"auc={safe_float(row.get(target + '_pixel_auroc')):.3f}"
-        )
-        if save_contact_sheet(npz_path, out_path, title):
-            visual_rows.append(
-                {
-                    "target_branch": target,
-                    "category": row.get("category", ""),
-                    "defect_type": row.get("defect_type", ""),
-                    "sample_id": row.get("sample_id", ""),
-                    "source_npz": str(npz_path),
-                    "visual_path": str(out_path),
-                }
-            )
-    return visual_rows
 def save_visual_examples(
     sample_rows: list[dict[str, str]],
     complementary_rows: list[dict[str, Any]],
@@ -683,7 +638,6 @@ def write_report(
     complementary_rows: list[dict[str, Any]],
     gt_complementarity_summary: list[dict[str, Any]],
     perturbation_summary: list[dict[str, str]] | None,
-    feature_cross_summary: list[dict[str, str]] | None,
     max_samples: int | None,
     corr_threshold: float,
     r2_threshold: float,
@@ -708,22 +662,6 @@ def write_report(
         if row.get("category") == "OVERALL" and row.get("target_branch") == "cross":
             cross_tp = safe_int(row.get("unique_true_positive_samples"))
     perturbation_status = "not run"
-    feature_cross_status = "not run"
-    feature_cross_support = False
-    feature_cross_overall: dict[str, str] | None = None
-    if feature_cross_summary:
-        for row in feature_cross_summary:
-            if row.get("scope") == "overall":
-                feature_cross_overall = row
-                break
-        if feature_cross_overall:
-            cross_dom = safe_float(feature_cross_overall.get("cross_dominance_rate"))
-            z_rgb = abs(safe_float(feature_cross_overall.get("z_rgb_mean")))
-            z_geo = abs(safe_float(feature_cross_overall.get("z_geo_mean")))
-            z_cross = safe_float(feature_cross_overall.get("z_cross_mean"))
-            ratio = safe_float(feature_cross_overall.get("cross_geo_response_ratio_mean"))
-            feature_cross_support = bool(cross_dom >= 0.70 and z_cross > 0.5 and z_rgb < 0.1 and z_geo < 0.1)
-            feature_cross_status = f"cross dominance rate={cross_dom:.4f}, z_rgb={z_rgb:.4f}, z_geo={z_geo:.4f}, z_cross={z_cross:.4f}, cross/geo ratio={ratio:.4f}"
     if perturbation_summary:
         winners = [row for row in perturbation_summary if row.get("scope") == "family"]
         if winners:
@@ -743,9 +681,8 @@ def write_report(
         and cross_r2 < r2_threshold
         and gt_support > 0
         and perturbation_support
-        and feature_cross_support
     ):
-        judgment = "strong functional decoupling"
+        judgment = "strong decoupling"
     elif np.isfinite(max_abs_corr) and np.isfinite(cross_r2) and max_abs_corr < corr_threshold and cross_r2 < r2_threshold:
         judgment = "reasonable decoupling"
     elif np.isfinite(max_abs_corr) and max_abs_corr < 0.92:
@@ -796,19 +733,17 @@ def write_report(
         "",
         "## Controlled Perturbation Status",
         "",
-        f"- Input-level sanity perturbations: {perturbation_status}",
-        f"- Feature-level cross-only perturbation: {feature_cross_status}",
+        f"- {perturbation_status}",
         "",
-        ("The feature-level cross-only probe keeps RGB and Geo branch inputs unchanged and only changes F_geo_for_cross. Input-level RGB/Geo sanity probes also rerun feature extraction against the same support memory." if feature_cross_summary else "The saved heatmap analysis does not fake perturbation response. A true perturbation response test must rerun feature extraction and residual matching on perturbed RGB/XYZ query inputs against the same support memory."),
+        "The saved heatmap analysis does not fake perturbation response. A true perturbation response test must rerun feature extraction and residual matching on perturbed RGB/XYZ query inputs against the same support memory.",
         "",
         "## Final Judgment",
         "",
         f"Current evidence level: **{judgment}**.",
         "",
         (
-            "Recommended next step: expand the pure cross-only probe to more categories and more normal query samples for a stronger paper table."
-            if feature_cross_summary
-            else "Recommended next step: design a more correspondence-pure misregistration probe that keeps local 3D geometry valid while only changing RGB-3D pairing."
+            "Recommended next step: design a more correspondence-pure misregistration probe "
+            "that keeps local 3D geometry valid while only changing RGB-3D pairing."
             if perturbation_summary
             else "Recommended next step: run a dedicated perturbation probe for RGB-only, Geo-only and RGB-Geo correspondence changes, then append its score-increase table to this report."
         ),
@@ -827,7 +762,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--corr_threshold", "--corr-threshold", dest="corr_threshold", type=float, default=0.85)
     parser.add_argument("--linear_r2_threshold", "--linear-r2-threshold", dest="linear_r2_threshold", type=float, default=0.80)
     parser.add_argument("--perturbation_summary", "--perturbation-summary", dest="perturbation_summary", type=Path, default=None)
-    parser.add_argument("--feature_cross_summary", "--feature-cross-summary", dest="feature_cross_summary", type=Path, default=None)
     return parser.parse_args(argv)
 
 
@@ -870,17 +804,14 @@ def main(argv: list[str] | None = None) -> None:
     )
     write_csv(output_dir / "gt_aware_complementarity_candidates.csv", gt_complementarity_rows)
     write_csv(output_dir / "unique_true_positive_contribution.csv", gt_complementarity_summary)
-    gt_tp_visual_rows = save_gt_true_positive_visualizations(gt_complementarity_rows, input_dir, output_dir)
-    write_csv(output_dir / "gt_true_positive_visualizations_manifest.csv", gt_tp_visual_rows)
 
     visual_rows = save_visual_examples(sample_rows, complementary_rows, input_dir, output_dir, args.visual_examples_per_category)
     write_csv(output_dir / "visual_examples_manifest.csv", visual_rows)
     write_perturbation_protocol(output_dir)
     perturbation_summary = read_csv(args.perturbation_summary) if args.perturbation_summary and args.perturbation_summary.exists() else None
-    feature_cross_summary = read_csv(args.feature_cross_summary) if args.feature_cross_summary and args.feature_cross_summary.exists() else None
 
     write_report(
-        output_dir / "updated_decoupling_probe_report.md",
+        output_dir / "updated_decoupling_analysis_report.md",
         input_dir,
         branch_summary,
         heatmap_summary,
@@ -889,7 +820,6 @@ def main(argv: list[str] | None = None) -> None:
         complementary_rows,
         gt_complementarity_summary,
         perturbation_summary,
-        feature_cross_summary,
         args.max_samples,
         args.corr_threshold,
         args.linear_r2_threshold,
@@ -898,11 +828,8 @@ def main(argv: list[str] | None = None) -> None:
     print(f"[done] wrote {output_dir / 'heatmap_correlation_summary.csv'}")
     print(f"[done] wrote {output_dir / 'cross_independence_summary.csv'}")
     print(f"[done] wrote {output_dir / 'fusion_complementarity_metrics.csv'}")
-    print(f"[done] wrote {output_dir / 'updated_decoupling_probe_report.md'}")
+    print(f"[done] wrote {output_dir / 'updated_decoupling_analysis_report.md'}")
 
 
 if __name__ == "__main__":
     main()
-
-
-

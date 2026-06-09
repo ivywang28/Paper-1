@@ -76,6 +76,20 @@ class CrossCorrespondenceResidualHead:
 
 
 def cross_candidate_name(candidate: str) -> str:
+    if candidate == "crt_lite_correspondence_residual_v2_abs_only":
+        return "C2_correspondence_residual_v2_abs_only"
+    if candidate == "crt_lite_correspondence_residual_v2_no_neighbor":
+        return "C2_correspondence_residual_v2_no_neighbor"
+    if candidate == "crt_lite_correspondence_residual_v2_no_interaction":
+        return "C2_correspondence_residual_v2_no_interaction"
+    if candidate == "crt_lite_correspondence_residual_v2":
+        return "C2_correspondence_residual_v2"
+    if candidate == "crt_lite_l2_token_norm":
+        return "C2_CRT_Lite_L2_Token_Norm"
+    if candidate == "crt_lite_layernorm_token":
+        return "C2_CRT_Lite_LayerNorm_Token"
+    if candidate == "crt_lite_layernorm_output":
+        return "C2_CRT_Lite_LayerNorm_Output"
     if candidate == "crt_lite":
         return "C2_CRT_Lite"
     if candidate == "crt_lite_text_anchor":

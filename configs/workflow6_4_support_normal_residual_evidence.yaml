@@ -1,0 +1,166 @@
+workflow: workflow6_4_support_normal_residual_evidence
+purpose: build support-normal calibrated RGB, geometry, and RGB-3D correspondence residual evidence for innovation point 1
+
+default_paths:
+  single_input_dir: outputs/residual_disentanglement_dinov2_singlelayer_surface_adapter_vfilter_probe
+  dinov2_cache: outputs/dinov2_cached_tokens/workflow6_2_dinov2_tokens.npz
+  output_dir: outputs/workflow6_4_support_normal_residual_evidence
+  report_path: reports/workflow6_4_support_normal_residual_evidence_report.md
+  workflow6_3_dir: outputs/workflow6_3_fg_trem_consistency_cross_diagnostic
+
+multisample_validation:
+  enabled_by_cli_flag: --multisample_validation
+  support_shots: [1, 3, 5]
+  support_repeats: 2
+  max_samples_per_manifest_group: 3
+  eval_max_side: 0
+  support_selection: deterministic train/good support IDs available in the DINOv2 cache directory
+
+extended_multisample_validation:
+  enabled_by_cli_flag: --extended_multisample_validation
+  extended_min_queries_per_category: 5
+  support_shots: [1, 3]
+  support_repeats: 3
+  eval_max_sides: [192, 320]
+  appearance_suppression_factor: 0.5
+  query_selection: round-robin over anomaly types within each category
+  purpose: expand evidence from mean performance to support sensitivity, resolution sensitivity, H_cross failure analysis, and H_geo quality audit
+
+geo_cross_repair_validation:
+  enabled_by_cli_flag: --geo_cross_repair_validation
+  output_dir: outputs/workflow6_4_geo_cross_repair_real_verify
+  report_path: reports/workflow6_4_geo_cross_repair_report.md
+  extended_min_queries_per_category: 5
+  support_shots: [1, 3]
+  support_repeats: 3
+  eval_max_sides: [192, 320]
+  appearance_suppression_factor: 0.5
+  geo_boundary_suppression_factor: 0.5
+  h_geo_repair_variants:
+    - H_geo_validity_masked_residual
+    - H_geo_boundary_suppressed_residual
+    - H_geo_scale_normalized_residual
+    - H_geo_region_balanced_memory
+    - H_geo_normal_subspace_deviation_v2_global
+    - H_geo_normal_subspace_deviation_v2_region
+    - H_geo_stable_field
+  h_cross_crossonly_variants:
+    - H_cross_crossonly_memory_residual
+    - H_cross_crossonly_bidirectional_residual
+    - H_cross_crossonly_region_memory
+    - H_cross_crossonly_field_default
+  mapping_refinement_variants:
+    - mapping_residual_region_consistency
+    - mapping_residual_normal_subspace_deviation
+    - mapping_residual_support_persistence
+    - mapping_residual_field
+  role_policy:
+    h_cross_main: C1_Relation_MLP_Memory
+    support_normal_h_cross: diagnostic_only_unless_all_conservative_gates_pass
+  purpose: repair H_geo category stability and convert support-normal H_cross into correspondence-only diagnostic evidence without final fusion
+
+scope:
+  no_final_fusion: true
+  no_router_or_gating: true
+  no_text_anchor: true
+  no_new_geo_backbone: true
+  no_diffusion_ref_or_cfa: true
+  no_test_gt_for_training_or_tuning: true
+
+unified_residual_definition:
+  branches:
+    rgb:
+      token: DINOv2 RGB appearance token
+      memory: support normal appearance memory
+      violation: appearance semantic normality violation
+    geo:
+      token: local 3D geometry token
+      memory: support normal geometry memory
+      violation: local 3D geometric normality violation
+    cross:
+      token: RGB-Geo correspondence token
+      memory: support normal RGB-3D correspondence memory
+      violation: cross-modal correspondence normality violation
+  residual: e_i^b = z_i^b - z_hat_i^b
+  score: s_i^b = ||e_i^b||_2
+
+support_normal_memory:
+  rgb:
+    output: support_rgb_memory.npy
+    source: support normal DINOv2 cached tokens
+  geo:
+    output: support_geo_memory.npy
+    source: support normal local 3D geometry tokens
+  cross:
+    output: support_cross_memory.npy
+    source: support normal RGB-3D correspondence tokens
+
+residual_maps:
+  - H_rgb_sn_residual
+  - H_geo_sn_residual
+  - H_geo_region_sn_residual
+  - H_cross_sn_memory_residual
+  - H_cross_rgb_to_geo_residual
+  - H_cross_geo_to_rgb_residual
+  - H_cross_bidirectional_residual
+  - H_cross_sn_combined_residual
+
+diagnostic_variants:
+  fixed_weights: equal
+  variants:
+    - magnitude_only
+    - energy_only
+    - normal_subspace_deviation_only
+    - region_consistency_weighted
+    - support_neighbor_persistence
+    - energy_plus_deviation
+    - energy_plus_deviation_plus_consistency
+
+cross_main_rule:
+  default: C1_Relation_MLP_Memory
+  replacement_requires:
+    - AUPRO >= 0.95 * C1_AUPRO
+    - Top5 >= 0.90 * C1_Top5
+    - R2 < C1_R2
+    - leakage < C1_leakage
+    - max Pearson <= C1_max_Pearson
+    - unique hit > C1_unique_hit
+    - support-normal reference
+    - not identical to C1
+    - no test-label tuning
+
+outputs:
+  memories:
+    - support_rgb_memory.npy
+    - support_geo_memory.npy
+    - support_cross_memory.npy
+    - memory_metadata.json
+  maps:
+    - support_normal_residual_evidence_maps.json
+    - support_normal_residual_evidence_maps.npz
+  diagnostics:
+    - residual_evidence_field_diagnostic.json
+    - innovation_point1_residual_evidence_decomposition_table.json
+    - workflow6_4_multisample_validation.json
+    - h_cross_replacement_validation.json
+    - h_cross_rgb_dependency_diagnostic.json
+    - h_geo_failure_and_minimal_fix_diagnostic.json
+    - innovation_point1_multisample_evidence_table.json
+    - workflow6_4_extended_multisample_validation.json
+    - h_cross_replacement_failure_breakdown.json
+    - h_cross_localization_vs_decomposition_analysis.json
+    - h_cross_appearance_dominance_calibration.json
+    - h_geo_raw_token_quality_audit.json
+    - h_geo_minimal_variant_breakdown.json
+    - innovation_point1_extended_evidence_table.json
+    - h_geo_category_failure_root_cause.json
+    - h_geo_stability_repair_ablation.json
+    - h_cross_crossonly_residual_ablation.json
+    - h_cross_mapping_localization_refinement.json
+    - h_cross_role_separation_report.json
+    - innovation_point1_repaired_evidence_table.json
+  report:
+    - workflow6_4_support_normal_residual_evidence_report.md
+    - workflow6_4_multisample_residual_evidence_validation_report.md
+    - workflow6_4_extended_residual_evidence_validation_report.md
+    - workflow6_4_geo_cross_repair_report.md

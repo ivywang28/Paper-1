@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 """
 Run controlled perturbation probes for disentangled RGB-3D residual maps.
@@ -46,7 +46,6 @@ from run_residual_disentanglement import (  # noqa: E402
     LoadedSample,
     apply_geo_adapter_features,
     compute_branch_residuals,
-    normalize_to_uint8,
     discover_mvtec3d_categories,
     image_score_from_map,
     load_real_category,
@@ -68,14 +67,9 @@ PERTURBATIONS = (
     ("geo_depth_dent", "geo_only", "geo"),
     ("geo_height_offset", "geo_only", "geo"),
     ("geo_normal_ramp", "geo_only", "geo"),
-)
-
-FEATURE_CROSS_ONLY_PERTURBATIONS = (
-    "cross_feature_shift_1",
-    "cross_feature_shift_2",
-    "cross_feature_shift_4",
-    "cross_feature_block_shuffle",
-    "cross_feature_same_category_swap",
+    ("corr_depth_patch_shift", "correspondence", "cross"),
+    ("corr_depth_patch_shuffle", "correspondence", "cross"),
+    ("corr_normal_3d_replace", "correspondence", "cross"),
 )
 
 
@@ -293,110 +287,6 @@ def map_scale(residuals: dict[str, np.ndarray], idx: int, branch: str, valid: np
     return float(max(vals.std(), 1e-6))
 
 
-
-def shift_geo_features(geo_feat: np.ndarray, grid: int, shift: int) -> tuple[np.ndarray, np.ndarray]:
-    arr = geo_feat.reshape(grid, grid, -1)
-    shifted = np.roll(arr, shift=shift, axis=1).reshape(grid * grid, -1)
-    return shifted.astype(np.float32), np.ones(grid * grid, dtype=np.uint8)
-
-
-def block_shuffle_geo_features(geo_feat: np.ndarray, grid: int, rng: np.random.Generator, block_side: int = 4) -> tuple[np.ndarray, np.ndarray]:
-    arr = geo_feat.reshape(grid, grid, -1).copy()
-    block_side = max(1, min(block_side, grid))
-    ys = list(range(0, grid, block_side))
-    xs = list(range(0, grid, block_side))
-    blocks = [(y, x, arr[y : min(y + block_side, grid), x : min(x + block_side, grid)].copy()) for y in ys for x in xs]
-    payloads = [b[2] for b in blocks]
-    rng.shuffle(payloads)
-    out = arr.copy()
-    for (y, x, _), payload in zip(blocks, payloads):
-        out[y : y + payload.shape[0], x : x + payload.shape[1]] = payload
-    return out.reshape(grid * grid, -1).astype(np.float32), np.ones(grid * grid, dtype=np.uint8)
-
-
-def feature_cross_geo_variant(
-    base_geo: np.ndarray,
-    replacement_geo: np.ndarray,
-    kind: str,
-    grid: int,
-    rng: np.random.Generator,
-) -> tuple[np.ndarray, np.ndarray]:
-    if kind == "cross_feature_shift_1":
-        return shift_geo_features(base_geo, grid, 1)
-    if kind == "cross_feature_shift_2":
-        return shift_geo_features(base_geo, grid, 2)
-    if kind == "cross_feature_shift_4":
-        return shift_geo_features(base_geo, grid, 4)
-    if kind == "cross_feature_block_shuffle":
-        return block_shuffle_geo_features(base_geo, grid, rng)
-    if kind == "cross_feature_same_category_swap":
-        return replacement_geo.astype(np.float32, copy=True), np.ones(grid * grid, dtype=np.uint8)
-    raise ValueError(f"Unknown cross-only perturbation: {kind}")
-
-
-def save_gray(values: np.ndarray, path: Path, size: int = 160) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(normalize_to_uint8(values), mode="L").resize((size, size), Image.Resampling.NEAREST).save(path)
-
-
-def save_cross_only_heatmaps(
-    out_dir: Path,
-    base_residuals: dict[str, np.ndarray],
-    pert_residuals: dict[str, np.ndarray],
-    mismatch_mask: np.ndarray,
-    grid: int,
-) -> None:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    arrays: dict[str, np.ndarray] = {}
-    for branch in BRANCHES:
-        arrays[f"original_R_{branch}"] = base_residuals[f"R_{branch}"][0].reshape(grid, grid).astype(np.float32)
-        arrays[f"perturbed_R_{branch}"] = pert_residuals[f"R_{branch}"][0].reshape(grid, grid).astype(np.float32)
-    arrays["delta_R_cross"] = arrays["perturbed_R_cross"] - arrays["original_R_cross"]
-    arrays["mismatch_region_mask"] = mismatch_mask.reshape(grid, grid).astype(np.uint8)
-    np.savez_compressed(out_dir / "cross_only_maps.npz", **arrays)
-    for name, arr in arrays.items():
-        save_gray(arr.astype(np.float32), out_dir / f"{name}.png")
-
-
-def summarize_cross_only_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for row in rows:
-        groups[str(row["perturbation_type"])].append(row)
-    out: list[dict[str, Any]] = []
-    for ptype, parts in sorted(groups.items()):
-        dominance = [safe_float(p.get("cross_dominates"), 0.0) for p in parts]
-        out.append(
-            {
-                "scope": "type",
-                "perturbation_type": ptype,
-                "n": len(parts),
-                "delta_rgb_mean": finite_mean([safe_float(p.get("delta_rgb")) for p in parts]),
-                "delta_geo_mean": finite_mean([safe_float(p.get("delta_geo")) for p in parts]),
-                "delta_cross_mean": finite_mean([safe_float(p.get("delta_cross")) for p in parts]),
-                "z_rgb_mean": finite_mean([safe_float(p.get("z_rgb")) for p in parts]),
-                "z_geo_mean": finite_mean([safe_float(p.get("z_geo")) for p in parts]),
-                "z_cross_mean": finite_mean([safe_float(p.get("z_cross")) for p in parts]),
-                "cross_dominance_rate": finite_mean(dominance),
-                "cross_geo_response_ratio_mean": finite_mean([safe_float(p.get("cross_geo_response_ratio")) for p in parts]),
-            }
-        )
-    if rows:
-        out.append(
-            {
-                "scope": "overall",
-                "perturbation_type": "ALL_CROSS_ONLY",
-                "n": len(rows),
-                "delta_rgb_mean": finite_mean([safe_float(p.get("delta_rgb")) for p in rows]),
-                "delta_geo_mean": finite_mean([safe_float(p.get("delta_geo")) for p in rows]),
-                "delta_cross_mean": finite_mean([safe_float(p.get("delta_cross")) for p in rows]),
-                "z_rgb_mean": finite_mean([safe_float(p.get("z_rgb")) for p in rows]),
-                "z_geo_mean": finite_mean([safe_float(p.get("z_geo")) for p in rows]),
-                "z_cross_mean": finite_mean([safe_float(p.get("z_cross")) for p in rows]),
-                "cross_dominance_rate": finite_mean([safe_float(p.get("cross_dominates"), 0.0) for p in rows]),
-                "cross_geo_response_ratio_mean": finite_mean([safe_float(p.get("cross_geo_response_ratio")) for p in rows]),
-            }
-        )
-    return out
 def summarize_perturbation_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     groups: dict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
     for row in rows:
@@ -486,7 +376,6 @@ def main(argv: list[str] | None = None) -> None:
     payload_cache: dict[str, dict[str, np.ndarray]] = {}
     state_cache: dict[str, dict[str, np.ndarray]] = {}
     all_rows: list[dict[str, Any]] = []
-    cross_only_rows: list[dict[str, Any]] = []
     rng = np.random.default_rng(probe_args.seed)
     for category in categories:
         loaded_category, train_good, _ = load_real_category(args, category, args.cache_dir, rgb_extractor, payload_cache, state_cache)
@@ -556,86 +445,12 @@ def main(argv: list[str] | None = None) -> None:
                                 }
                             )
 
-                    base_query = variants[0][3]
-                    replacement_rgb = np.asarray(Image.open(repl.rgb_path).convert("RGB"), dtype=np.uint8)
-                    replacement_loaded = build_loaded_from_arrays(
-                        repl,
-                        replacement_rgb,
-                        replacement_xyz,
-                        base_patch_gt,
-                        args,
-                        rgb_extractor,
-                        "good",
-                        0,
-                    )
-                    base_residuals = compute_branch_residuals(support=support, queries=[base_query], args=args)
-                    base_scores = score_maps(base_residuals, [base_query.valid_mask], args.image_topk_ratio)
-                    base_scales = {branch: map_scale(base_residuals, 0, branch, base_query.valid_mask) for branch in BRANCHES}
-                    for ptype in FEATURE_CROSS_ONLY_PERTURBATIONS:
-                        geo_cross, mismatch_mask = feature_cross_geo_variant(
-                            base_query.geo_feat,
-                            replacement_loaded.geo_feat,
-                            ptype,
-                            args.grid,
-                            rng,
-                        )
-                        cross_residuals = compute_branch_residuals(
-                            support=support,
-                            queries=[base_query],
-                            args=args,
-                            query_geo_for_cross=geo_cross,
-                        )
-                        cross_scores = score_maps(cross_residuals, [base_query.valid_mask], args.image_topk_ratio)
-                        delta = {branch: cross_scores[(0, branch)] - base_scores[(0, branch)] for branch in BRANCHES}
-                        z_delta = {branch: delta[branch] / base_scales[branch] for branch in BRANCHES}
-                        cross_geo_ratio = delta["cross"] / max(abs(delta["geo"]), 1e-6)
-                        dominates = int(delta["cross"] > delta["rgb"] and delta["cross"] > delta["geo"])
-                        heat_dir = (
-                            output_dir
-                            / "feature_cross_heatmaps"
-                            / loaded_category
-                            / f"k{k_shot}"
-                            / f"repeat_{repeat_idx:02d}_seed_{run_seed}"
-                            / raw_sample.sample_id
-                            / ptype
-                        )
-                        save_cross_only_heatmaps(heat_dir, base_residuals, cross_residuals, mismatch_mask, args.grid)
-                        cross_only_rows.append(
-                            {
-                                "category": loaded_category,
-                                "k_shot": k_shot,
-                                "repeat_idx": repeat_idx,
-                                "seed": run_seed,
-                                "sample_id": raw_sample.sample_id,
-                                "perturbation_type": ptype,
-                                "perturbation_family": "feature_cross_only",
-                                "expected_branch": "cross",
-                                "delta_rgb": delta["rgb"],
-                                "delta_geo": delta["geo"],
-                                "delta_cross": delta["cross"],
-                                "z_rgb": z_delta["rgb"],
-                                "z_geo": z_delta["geo"],
-                                "z_cross": z_delta["cross"],
-                                "cross_dominates": dominates,
-                                "cross_geo_response_ratio": cross_geo_ratio,
-                                "heatmap_dir": str(heat_dir),
-                            }
-                        )
-
     summary_rows = summarize_perturbation_rows(all_rows)
-    cross_only_summary = summarize_cross_only_rows(cross_only_rows)
     write_csv(output_dir / "perturbation_response_per_sample.csv", all_rows)
     write_csv(output_dir / "perturbation_response_summary.csv", summary_rows)
-    write_csv(output_dir / "feature_cross_only_response.csv", cross_only_rows)
-    write_csv(output_dir / "feature_cross_only_summary.csv", cross_only_summary)
     print(f"[done] wrote {output_dir / 'perturbation_response_per_sample.csv'}")
     print(f"[done] wrote {output_dir / 'perturbation_response_summary.csv'}")
-    print(f"[done] wrote {output_dir / 'feature_cross_only_response.csv'}")
-    print(f"[done] wrote {output_dir / 'feature_cross_only_summary.csv'}")
 
 
 if __name__ == "__main__":
     main()
-
-
-

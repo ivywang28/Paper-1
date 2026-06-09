@@ -7,24 +7,24 @@ Full MVTec 3D-AD example:
 python experiments/analyze_residual_state_variance.py \
   --dataset mvtec3d \
   --data_root D:\LAAAAAB\LAB-Paper\Paper-2\data\mvtec_3d\mvtec_3d_anomaly_detection \
-  --k_shots 1 2 4 8 16 \
+  --k_shots 1 5 10 \
   --repeats 20 \
   --output_dir outputs/residual_state_analysis
 
 PowerShell one-line example:
-python experiments/analyze_residual_state_variance.py --dataset mvtec3d --k_shots 1 2 4 8 16 --repeats 20 --output_dir outputs/residual_state_analysis
+python experiments/analyze_residual_state_variance.py --dataset mvtec3d --k_shots 1 5 10 --repeats 20 --output_dir outputs/residual_state_analysis
 
 PowerShell multi-line example:
 python experiments/analyze_residual_state_variance.py `
   --dataset mvtec3d `
-  --k_shots 1 2 4 8 16 `
+  --k_shots 1 5 10 `
   --repeats 20 `
   --output_dir outputs/residual_state_analysis
 
 Fast startup check:
 python experiments/analyze_residual_state_variance.py \
   --smoke_test \
-  --k_shots 1 2 4 8 16 \
+  --k_shots 1 5 10 \
   --repeats 2 \
   --output_dir outputs/residual_state_analysis_smoke
 """
@@ -44,13 +44,13 @@ from typing import Any
 os.environ.setdefault("LOKY_MAX_CPU_COUNT", "1")
 warnings.filterwarnings("ignore", message="Could not find the number of physical cores.*")
 
-import matplotlib
+import matplotlib  # pyright: ignore[reportMissingImports]
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+import matplotlib.pyplot as plt  # pyright: ignore[reportMissingImports]
 import numpy as np
-from PIL import Image
-from sklearn.cluster import KMeans
+from PIL import Image  # pyright: ignore[reportMissingImports]
+from sklearn.cluster import KMeans  # pyright: ignore[reportMissingImports]
 
 from region_residual_probe import (
     DINOv2RGBExtractor,
@@ -86,64 +86,8 @@ except Exception as exc:  # pragma: no cover - only used when optional module br
     SUPPORT_CALIBRATION_IMPORT_ERROR = repr(exc)
 
 
-GEOMETRY_STATE_METRICS = ["curvature", "boundary_proximity", "point_sparsity"]
-RGB_STATE_METRICS = ["rgb_texture_strength"]
-STATE_METRICS = GEOMETRY_STATE_METRICS + RGB_STATE_METRICS
+STATE_METRICS = ["curvature", "boundary_proximity", "point_sparsity"]
 RESIDUAL_TYPES = ["rgb", "3d", "cross_modal"]
-KSHOT_COLORS = {
-    1: "#25345D",
-    2: "#4C5F94",
-    4: "#7B8CC2",
-    8: "#C99AAE",
-    16: "#D45C6F",
-}
-RESIDUAL_COLORS = {
-    "rgb": "#25345D",
-    "3d": "#C56A40",
-    "cross_modal": "#5E8C61",
-}
-
-
-def apply_intro_publication_style() -> None:
-    plt.rcParams.update(
-        {
-            "font.family": "sans-serif",
-            "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans", "sans-serif"],
-            "svg.fonttype": "none",
-            "pdf.fonttype": 42,
-            "font.size": 7.0,
-            "axes.titlesize": 8.0,
-            "axes.labelsize": 7.0,
-            "xtick.labelsize": 6.5,
-            "ytick.labelsize": 6.5,
-            "legend.fontsize": 6.2,
-            "axes.spines.right": False,
-            "axes.spines.top": False,
-            "axes.linewidth": 0.8,
-            "legend.frameon": False,
-        }
-    )
-
-
-def save_publication_figure(fig: plt.Figure, out_path: Path, dpi: int = 600) -> None:
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out_path, dpi=300, bbox_inches="tight", facecolor="white")
-    for suffix in [".svg", ".pdf", ".tiff"]:
-        fig.savefig(out_path.with_suffix(suffix), dpi=dpi, bbox_inches="tight", facecolor="white")
-
-
-def add_panel_label(ax: plt.Axes, label: str) -> None:
-    ax.text(
-        -0.18,
-        1.08,
-        label,
-        transform=ax.transAxes,
-        fontsize=8.0,
-        fontweight="bold",
-        ha="left",
-        va="bottom",
-        color="#272727",
-    )
 
 
 @dataclass
@@ -270,25 +214,6 @@ def surface_state_for_sample(sample: Any, grid: int, cache: dict[str, dict[str, 
     key = str(sample.xyz_path)
     if key not in cache:
         cache[key] = surface_state_from_xyz(read_xyz_tiff(sample.xyz_path), grid)
-    return cache[key]
-
-
-def rgb_state_from_image(rgb: np.ndarray, grid: int) -> dict[str, np.ndarray]:
-    rgb = rgb.astype(np.float32) / 255.0
-    gray = 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]
-    gy, gx = np.gradient(gray)
-    texture = np.sqrt(gx * gx + gy * gy).astype(np.float32)
-    blocks = block_view(texture[..., None], grid)[..., 0]
-    return {
-        "rgb_texture_strength": blocks.mean(axis=(2, 3)).reshape(-1).astype(np.float32),
-    }
-
-
-def rgb_state_for_sample(sample: Any, grid: int, cache: dict[str, dict[str, np.ndarray]]) -> dict[str, np.ndarray]:
-    key = str(sample.rgb_path)
-    if key not in cache:
-        rgb = np.array(Image.open(sample.rgb_path).convert("RGB"))
-        cache[key] = rgb_state_from_image(rgb, grid)
     return cache[key]
 
 
@@ -735,7 +660,6 @@ def load_mvtec3d_category(
     dinov2_extractor: DINOv2RGBExtractor | None,
     payload_cache: dict[str, dict[str, np.ndarray]],
     state_cache: dict[str, dict[str, np.ndarray]],
-    rgb_state_cache: dict[str, dict[str, np.ndarray]],
 ) -> CategoryArrays:
     train_good = [s for s in list_samples(args.data_root, category, "train") if s.defect_type == "good"]
     if not train_good:
@@ -770,7 +694,6 @@ def load_mvtec3d_category(
     target_states: dict[str, np.ndarray] = {name: [] for name in STATE_METRICS}  # type: ignore[assignment]
     for sample in target_samples:
         sample_states = surface_state_for_sample(sample, args.grid, state_cache)
-        sample_states = {**sample_states, **rgb_state_for_sample(sample, args.grid, rgb_state_cache)}
         for name in STATE_METRICS:
             target_states[name].append(sample_states[name])
     target_states = {name: np.concatenate(parts, axis=0) for name, parts in target_states.items()}
@@ -819,11 +742,10 @@ def synthetic_category(args: argparse.Namespace) -> CategoryArrays:
     boundary_one = np.maximum.reduce([pos[:, 0], pos[:, 1], 1.0 - pos[:, 0], 1.0 - pos[:, 1]]).astype(np.float32)
     boundary_one = ((boundary_one - boundary_one.min()) / max(float(boundary_one.ptp()), 1e-6)).astype(np.float32)
     sparsity_one = (0.15 + 0.65 * pos[:, 1] + 0.05 * rng.normal(size=patches)).clip(0.0, 1.0).astype(np.float32)
-    texture_one = (0.15 + 0.70 * pos[:, 0] + 0.10 * rng.normal(size=patches)).clip(0.0, 1.0).astype(np.float32)
 
     base_rgb = rng.normal(size=(patches, rgb_dim)).astype(np.float32) * 0.4
     base_geo = rng.normal(size=(patches, geo_dim)).astype(np.float32) * 0.4
-    rgb_state_scale = (0.05 + 0.24 * texture_one + 0.10 * boundary_one).reshape(1, patches, 1)
+    rgb_state_scale = (0.05 + 0.20 * curvature_one + 0.08 * boundary_one).reshape(1, patches, 1)
     geo_state_scale = (0.05 + 0.22 * sparsity_one + 0.08 * boundary_one).reshape(1, patches, 1)
 
     train_rgb = base_rgb[None, :, :] + rng.normal(size=(n_train, patches, rgb_dim)).astype(np.float32) * rgb_state_scale
@@ -836,7 +758,6 @@ def synthetic_category(args: argparse.Namespace) -> CategoryArrays:
         "curvature": np.tile(curvature_one, n_target),
         "boundary_proximity": np.tile(boundary_one, n_target),
         "point_sparsity": np.tile(sparsity_one, n_target),
-        "rgb_texture_strength": np.tile(texture_one, n_target),
     }
     train_rgb_rel = np.tile((1.0 - 0.25 * boundary_one).astype(np.float32), (n_train, 1))
     train_geo_rel = np.tile((1.0 - 0.65 * sparsity_one).clip(0.1, 1.0).astype(np.float32), (n_train, 1))
@@ -959,70 +880,6 @@ def plot_state_variance(rows: list[dict[str, Any]], state_metric: str, out_path:
     plt.close(fig)
 
 
-def plot_intro_state_variance(
-    rows: list[dict[str, Any]],
-    state_metric: str,
-    residual_type: str,
-    out_path: Path,
-    k_shots: list[int],
-    title: str,
-) -> None:
-    apply_intro_publication_style()
-    plot_rows = [
-        r
-        for r in mean_rows_by_key(
-            rows,
-            ["state_metric", "residual_type", "k_shot", "bin_index"],
-            "variance",
-        )
-        if r["state_metric"] == state_metric and r["residual_type"] == residual_type
-    ]
-    fig, ax = plt.subplots(figsize=(3.45, 2.62))
-    for shot in k_shots:
-        series = sorted(
-            [r for r in plot_rows if int(r["k_shot"]) == shot],
-            key=lambda r: int(r["bin_index"]),
-        )
-        if not series:
-            continue
-        ax.plot(
-            [int(r["bin_index"]) + 1 for r in series],
-            [float(r["mean_variance"]) for r in series],
-            marker="o",
-            markersize=3.6,
-            linewidth=1.25,
-            color=KSHOT_COLORS.get(int(shot), "#767676"),
-            markeredgecolor="white",
-            markeredgewidth=0.45,
-            label=f"k={shot}",
-        )
-    ax.set_title(title)
-    xlabel_by_state = {
-        "curvature": "Curvature bin (low to high)",
-        "point_sparsity": "Point sparsity bin (low to high)",
-        "rgb_texture_strength": "RGB texture bin (low to high)",
-        "boundary_proximity": "Boundary bin (low to high)",
-    }
-    ax.set_xlabel(xlabel_by_state.get(state_metric, "Surface-state bin (low to high)"))
-    ax.set_ylabel("Normal residual variance")
-    ax.set_yscale("log")
-    ax.set_xticks(range(1, 6))
-    ax.grid(axis="y", color="#D8D8D8", linewidth=0.45, alpha=0.75)
-    ax.tick_params(axis="both", length=2.5, width=0.7, color="#272727")
-    handles, _ = ax.get_legend_handles_labels()
-    if handles:
-        ax.legend(
-            ncol=1,
-            loc="upper left",
-            handlelength=1.6,
-            borderaxespad=0.2,
-            labelspacing=0.25,
-        )
-    fig.tight_layout()
-    save_publication_figure(fig, out_path)
-    plt.close(fig)
-
-
 def compute_kshot_stability(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     grouped: dict[tuple[Any, ...], list[float]] = {}
     for row in rows:
@@ -1124,54 +981,6 @@ def plot_kshot_stability(stability_rows: list[dict[str, Any]], out_path: Path, k
     plt.close(fig)
 
 
-def plot_intro_kshot_stability(stability_rows: list[dict[str, Any]], out_path: Path, k_shots: list[int]) -> None:
-    apply_intro_publication_style()
-    fig, ax = plt.subplots(figsize=(3.45, 2.62))
-    for residual_type in RESIDUAL_TYPES:
-        y = []
-        x = []
-        for shot in k_shots:
-            vals = [
-                float(r["mean_cv_variance_across_bins"])
-                for r in stability_rows
-                if r["residual_type"] == residual_type and int(r["k_shot"]) == shot
-            ]
-            if vals:
-                x.append(shot)
-                y.append(float(np.mean(vals)))
-        if x:
-            label = {"rgb": "RGB", "3d": "3D", "cross_modal": "cross-modal"}[residual_type]
-            ax.plot(
-                x,
-                y,
-                marker="o",
-                markersize=3.8,
-                linewidth=1.35,
-                color=RESIDUAL_COLORS[residual_type],
-                markeredgecolor="white",
-                markeredgewidth=0.45,
-                label=label,
-            )
-    ax.set_xscale("log", base=2)
-    ax.set_xticks(k_shots)
-    ax.set_xticklabels([str(k) for k in k_shots])
-    ax.set_xlabel("Normal support size k")
-    ax.set_ylabel("Instability across repeats")
-    ax.set_title("Residual statistics stabilize as k increases")
-    ax.grid(axis="y", color="#D8D8D8", linewidth=0.45, alpha=0.75)
-    ax.tick_params(axis="both", length=2.5, width=0.7, color="#272727")
-    handles, _ = ax.get_legend_handles_labels()
-    if handles:
-        ax.legend(
-            loc="upper right",
-            handlelength=1.6,
-            borderaxespad=0.2,
-        )
-    fig.tight_layout()
-    save_publication_figure(fig, out_path)
-    plt.close(fig)
-
-
 def plot_calibration_distribution(
     distribution_values: dict[tuple[int, str, str], list[np.ndarray]],
     out_path: Path,
@@ -1249,37 +1058,7 @@ def write_outputs(
     plot_state_variance(rows, "curvature", args.output_dir / "curvature_vs_residual_variance.png", args.k_shots)
     plot_state_variance(rows, "boundary_proximity", args.output_dir / "boundary_vs_residual_variance.png", args.k_shots)
     plot_state_variance(rows, "point_sparsity", args.output_dir / "sparsity_vs_residual_variance.png", args.k_shots)
-    plot_state_variance(rows, "rgb_texture_strength", args.output_dir / "rgb_texture_vs_residual_variance.png", args.k_shots)
     plot_kshot_stability(stability_rows, args.output_dir / "kshot_residual_stability.png", args.k_shots)
-    plot_intro_state_variance(
-        rows,
-        "curvature",
-        "3d",
-        args.output_dir / "intro_3d_curvature_residual_variance.png",
-        args.k_shots,
-        "3D residual: curvature",
-    )
-    plot_intro_state_variance(
-        rows,
-        "point_sparsity",
-        "3d",
-        args.output_dir / "intro_3d_sparsity_residual_variance.png",
-        args.k_shots,
-        "3D residual: sparse points",
-    )
-    plot_intro_state_variance(
-        rows,
-        "rgb_texture_strength",
-        "rgb",
-        args.output_dir / "intro_rgb_texture_residual_variance.png",
-        args.k_shots,
-        "RGB residual: texture",
-    )
-    plot_intro_kshot_stability(
-        stability_rows,
-        args.output_dir / "intro_fewshot_residual_stability.png",
-        args.k_shots,
-    )
     plot_calibration_distribution(
         distribution_values,
         args.output_dir / "calibration_before_after_distribution.png",
@@ -1301,7 +1080,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--categories", nargs="+", default=None)
     parser.add_argument("--max_categories", "--max-categories", dest="max_categories", type=int, default=None)
-    parser.add_argument("--k_shots", "--k-shots", dest="k_shots", nargs="+", type=int, default=[1, 2, 4, 8, 16])
+    parser.add_argument("--k_shots", "--k-shots", dest="k_shots", nargs="+", type=int, default=[1, 5, 10])
     parser.add_argument("--repeats", type=int, default=20)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--grid", type=int, default=16)
@@ -1379,17 +1158,9 @@ def main() -> None:
 
         payload_cache: dict[str, dict[str, np.ndarray]] = {}
         state_cache: dict[str, dict[str, np.ndarray]] = {}
-        rgb_state_cache: dict[str, dict[str, np.ndarray]] = {}
         for category in categories:
             print(f"[setup] loading category={category}")
-            category_data = load_mvtec3d_category(
-                args,
-                category,
-                dinov2_extractor,
-                payload_cache,
-                state_cache,
-                rgb_state_cache,
-            )
+            category_data = load_mvtec3d_category(args, category, dinov2_extractor, payload_cache, state_cache)
             rows, edges = run_category_analysis(
                 args=args,
                 dataset=args.dataset,

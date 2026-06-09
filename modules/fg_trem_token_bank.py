@@ -48,6 +48,7 @@ class FGTREMTokenBank:
     local_scale: np.ndarray
     valid_ratio: np.ndarray
     channel_names: tuple[str, ...]
+    image_shape: tuple[int, int] | None = None
     split: str = ""
     category_ids: np.ndarray | None = None
     rgb_source: str = "patch_rgb_stats"
@@ -67,6 +68,7 @@ class FGTREMTokenBank:
             "local_scale": self.local_scale,
             "valid_ratio": self.valid_ratio,
             "channel_names": self.channel_names,
+            "image_shape": self.image_shape,
             "split": self.split,
             "rgb_source": self.rgb_source,
         }
@@ -135,6 +137,7 @@ class FGTREMTokenBankBuilder:
             local_scale=batch.local_scale,
             valid_ratio=batch.valid_ratio,
             channel_names=batch.channel_names,
+            image_shape=xyz.shape[1:3],
             split=split,
             category_ids=category_ids,
             rgb_source=rgb_source,
@@ -156,7 +159,7 @@ def build_rgb_tokens(
             if arr.shape[1] != gh * gw:
                 raise ValueError(f"rgb_tokens patch count must be {gh * gw}, got {arr.shape[1]}")
             arr = arr.reshape(arr.shape[0], gh, gw, arr.shape[-1])
-        return ensure_dim(arr, token_dim), "cached_rgb_tokens"
+        return np.nan_to_num(arr, nan=0.0).astype(np.float32), "cached_rgb_tokens"
     if rgb is None:
         raise ValueError("rgb image or rgb_tokens are required for z_rgb.")
     arr = np.asarray(rgb)
