@@ -1,0 +1,36 @@
+workflow: workflow6_0_fg_trem_model_pool
+description: FG-TREM tri-residual evidence model pool; no final fusion.
+
+data:
+  single_input_dir: outputs/residual_disentanglement_dinov2_singlelayer_surface_adapter_vfilter_probe
+  data_root: D:\LAAAAAB\LAB-Paper\Paper-2\data\mvtec_3d\mvtec_3d_anomaly_detection
+  categories: [foam, bagel, potato, rope, dowel, carrot]
+  k_shots: [1]
+  max_samples: 3
+
+token_bank:
+  patch_grid: 16
+  num_points: 64
+  token_dim: 24
+  rgb_source_priority: [cached_dinov2_or_rgb_tokens, rgb_patch_stats]
+  geo_source: raw_xyz_depth_normal_valid
+  cross_source: feature_level_rgb_geo_relation_tokens
+
+geo_pool:
+  candidates: [pointnet, edgeconv, tiny_point_transformer]
+  memory_mode: position
+  k_neighbors: 1
+  peak_decoder: combined_geometry_only
+
+cross_pool:
+  candidates: [relation_mlp, crt_lite]
+  relation_dim: 24
+  memory_mode: position
+  text_anchor: disabled_without_real_text_encoder
+
+constraints:
+  final_fusion_score: false
+  image_level_fusion: false
+  gating_router_reliability_selection: false
+  heatmap_level_orthogonalization: false
+  test_gt_for_training_or_selection: false

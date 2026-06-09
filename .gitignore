@@ -1,0 +1,104 @@
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments and local env files
+.venv/
+venv/
+env/
+ENV/
+.env
+.env.*
+
+# IDE and OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local datasets and extracted raw assets
+data/
+datasets/
+dataset/
+extracted/
+
+# Experiment outputs, caches, and generated artifacts
+outputs/
+output/
+runs/
+wandb/
+mlruns/
+tensorboard/
+logs/
+tmp/
+temp/
+
+# Model checkpoints and large numeric artifacts
+models/
+checkpoints/
+weights/
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.engine
+*.safetensors
+*.npy
+*.npz
+*.pkl
+*.pickle
+*.joblib
+*.h5
+*.hdf5
+
+# Large image/video/point-cloud artifacts
+*.png
+*.jpg
+*.jpeg
+*.bmp
+*.gif
+*.tif
+*.tiff
+*.webp
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.ply
+*.pcd
+
+# Office and paper build intermediates
+*.pptx
+*.docx
+*.xlsx
+*.pdf
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.run.xml
+*.synctex.gz
+*.toc
+
+# Keep lightweight source/report text trackable
+!README.md
+!**/*.md
+!**/*.py
+!**/*.yaml
+!**/*.yml
+!**/*.json
+!**/*.csv
+!reports/**/*.md
+!docs/**/*.md
+!configs/**/*.yaml

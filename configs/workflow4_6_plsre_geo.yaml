@@ -1,0 +1,47 @@
+workflow: workflow4_6_plsre_geo
+description: P-LSRE internal H_geo implementation for innovation point 1 only.
+
+data:
+  single_input_dir: outputs/residual_disentanglement_dinov2_singlelayer_surface_adapter_vfilter_probe
+  categories: [foam, bagel, potato, rope, dowel, carrot]
+  k_shots: [1]
+  max_samples: 3
+  synthetic_smoke: false
+
+plsre:
+  patch_grid: 16
+  num_points: 64
+  num_points_list: [32, 64, 128]
+  token_dim: 24
+  architectures: [pointnet]
+  default_sampling: grid
+  use_normal_input: false
+  use_normal_aux_target: true
+  normal_dropout_prob: 0.3
+  normal_loss_weight: 0.1
+  include_plane_residual: true
+  include_global_height_features: true
+  include_raw_relative_xyz: true
+
+memory:
+  default_mode: position
+  default_distance: knn
+  k_neighbors: 1
+  valid_ratio_filter_quantile: 10.0
+  relaxed_neighbor_radius: 1
+  mahalanobis_covariance_ridge: 0.01
+  mahalanobis_shrinkage: 0.25
+
+outputs:
+  output_dir: outputs/workflow4_6_plsre_geo
+  save_visuals: true
+  h_geo_region: true
+  h_geo_peak: true
+
+constraints:
+  modify_h_rgb: false
+  final_fusion_score: false
+  image_level_fusion: false
+  gating_router_reliability_selection: false
+  rgb_sharpening_for_h_geo: false
+  test_gt_for_training_or_calibration: false

@@ -1,0 +1,249 @@
+{
+  "title": "Residual Calibration for Few-Shot RGB-3D Industrial Anomaly Detection",
+  "last_updated": "2026-06-06",
+  "purpose": "Portable JSON summary of the current idea, implementation, experiments, DINOv2/DINOv3 comparison, storage cleanup, and next recommended runs.",
+  "project_root": "E:\\2026\\Paper-1",
+  "language_note": "English-only JSON for robust copy/paste into web tools. It summarizes the Chinese research discussion in portable form.",
+  "innovation_1": {
+    "formal_name": "Surface-State-Aware Few-Shot Residual Reference Construction and Multi-source Evidence Disentanglement",
+    "short_name": "surface_state_aware_residual_disentanglement",
+    "problem_statement": [
+      "Raw residuals are unreliable because normal texture, object boundaries, invalid depth and sparse point clouds can produce high residuals even without defects.",
+      "RGB residuals have strong pixel-level localization but weak image-level judgment because high texture and normal local variation cause false alarms.",
+      "3D residuals are unstable overall, but still useful for categories with geometric deformation, indentation or shape changes.",
+      "Naive RGB+3D averaging can be worse than RGB alone because noisy 3D evidence contaminates strong RGB evidence.",
+      "Few-shot normal support makes the normal reference unstable, especially when k=1. The normal reference must be state-aware rather than global-only."
+    ],
+    "core_claim": "Build three disentangled residual maps, R_rgb, R_geo and R_cross, under k-shot normal support. Instead of matching each query patch to all support patches, constrain the normal reference by surface state so that each query patch is compared with normal patches under similar texture, geometry, boundary and sparsity conditions.",
+    "why_it_is_more_novel_than_plain_multimodal_residual": [
+      "The method is not just DINO/DINOv2/DINOv3 plus memory bank.",
+      "The key idea is that normal residual noise is heteroscedastic and depends on surface state.",
+      "The method disentangles RGB appearance residual, 3D geometry residual and RGB-3D correspondence residual before any fusion.",
+      "The support reference is constructed under surface-state constraints, which directly targets few-shot instability and false alarms."
+    ],
+    "inputs": [
+      "RGB image",
+      "XYZ/depth/point cloud map",
+      "valid mask",
+      "k-shot normal support samples"
+    ],
+    "outputs": [
+      "R_rgb: RGB appearance residual map",
+      "R_geo: 3D geometry residual map",
+      "R_cross: RGB-3D correspondence residual map",
+      "valid_mask",
+      "texture_complexity_map",
+      "curvature_map",
+      "boundary_map",
+      "sparsity_map",
+      "branch-wise metrics"
+    ]
+  },
+  "implemented_files": {
+    "main_experiment": "experiments/run_residual_disentanglement.py",
+    "adapter_module": "experiments/residual_adapters.py",
+    "failure_analysis": "experiments/analyze_residual_failure_modes.py",
+    "tests": "tests/test_residual_disentanglement.py"
+  },
+  "algorithm_modules": {
+    "baseline": {
+      "goal": "Output R_rgb, R_geo and R_cross separately using global support memory.",
+      "rgb_branch": "DINOv2/DINOv3/handcrafted RGB patch features matched to support RGB memory bank.",
+      "geo_branch": "XYZ/depth/local geometry features matched to support 3D memory bank.",
+      "cross_branch": "RGB-3D correspondence residual using direct residual or lightweight mapping residual.",
+      "default_output_dir_example": "outputs/residual_disentanglement_baseline"
+    },
+    "valid_patch_filter": {
+      "switch": "--use_valid_patch_filter",
+      "purpose": "Filter background, invalid depth and unreliable patches when building memory and evaluating patches.",
+      "expected_effect": "Reduce false alarms near background, invalid depth and object boundary regions."
+    },
+    "surface_state_maps": {
+      "switch": "--use_surface_state",
+      "maps": [
+        "texture complexity",
+        "curvature",
+        "boundary proximity",
+        "point sparsity"
+      ],
+      "purpose": "Explain why normal residual variance changes across different surface conditions."
+    },
+    "state_aware_memory": {
+      "switch": "--use_state_memory",
+      "purpose": "Group support memory by surface-state bins. Query patches first match support patches from the same or neighboring state bins.",
+      "fallback": "If a state bin has too few support patches, fall back to global memory."
+    },
+    "residual_deviation_adapter": {
+      "switch": "--use_residual_deviation_adapter",
+      "purpose": "Estimate normal residual median and MAD per state bin, then convert raw residual into normalized deviation score.",
+      "expected_effect": "Suppress high residuals that are normal for high-texture, sparse, curved or boundary regions."
+    },
+    "surface_reliability_routing": {
+      "switch": "--use_surface_reliability_routing",
+      "purpose": "Downweight unreliable regions or branches based on support count and normal residual variance under the same surface state."
+    },
+    "cross_mapping": {
+      "switch": "--use_cross_mapping",
+      "purpose": "Use lightweight RGB-to-3D and 3D-to-RGB mapping residual instead of only direct RGB-3D feature distance.",
+      "important_param": "--cross_mapping_ridge",
+      "dinov3_note": "DINOv3 produced larger normal residual variance, so stronger ridge values such as 0.01 or 0.1 should be tested."
+    },
+    "rgb_backbone_switch": {
+      "switch": "--rgb_feature {handcrafted,dinov2,dinov3}",
+      "dinov2_status": "Currently the most stable choice and recommended as the main-result candidate.",
+      "dinov3_status": "More sensitive but noisier under current residual construction. It needs stronger calibration before becoming the main backbone."
+    },
+    "geometry_adapter": {
+      "switch": "--geo_adapter {none,enhanced,surface}",
+      "recommended": "surface",
+      "purpose": "Improve 3D representation with local surface geometry information."
+    }
+  },
+  "experiment_outputs": {
+    "dinov2_surface_adapter": {
+      "dir": "outputs/residual_disentanglement_dinov2_surface_adapter",
+      "metrics_csv": "outputs/residual_disentanglement_dinov2_surface_adapter/residual_branch_metrics.csv",
+      "samples_csv": "outputs/residual_disentanglement_dinov2_surface_adapter/residual_samples.csv",
+      "scope": "10 categories, k=1/2/4/8/16, repeats=5, all three branches, valid patch filter not enabled."
+    },
+    "dinov3_surface_adapter": {
+      "dir": "outputs/residual_disentanglement_dinov3_surface_adapter",
+      "metrics_csv": "outputs/residual_disentanglement_dinov3_surface_adapter/residual_branch_metrics.csv",
+      "samples_csv": "outputs/residual_disentanglement_dinov3_surface_adapter/residual_samples.csv",
+      "scope": "10 categories, k=1/2/4/8/16, repeats=5, all three branches, valid patch filter not enabled.",
+      "code_note": "DINOv3 register tokens are skipped by selecting the last expected patch tokens."
+    },
+    "enhanced_handcrafted_or_early_result": {
+      "dir": "outputs/residual_disentanglement_enhanced",
+      "metrics_csv": "outputs/residual_disentanglement_enhanced/residual_branch_metrics.csv",
+      "samples_csv": "outputs/residual_disentanglement_enhanced/residual_samples.csv",
+      "scope": "Earlier enhanced result, useful as historical reference or ablation context."
+    },
+    "dinov2_vfilter_partial": {
+      "dir": "outputs/residual_disentanglement_dinov2_surface_adapter_vfilter",
+      "note": "Directory exists, but based on file size it appears to be partial/probe output rather than a complete main result."
+    }
+  },
+  "dinov2_vs_dinov3_result_summary": {
+    "comparison_scope": "Paired comparison on same categories, k-shots, repeats and branches using residual_branch_metrics.csv.",
+    "aggregate_metrics": [
+      {
+        "rgb_feature": "dinov2",
+        "branch": "rgb",
+        "image_auroc": 0.6768,
+        "pixel_auroc": 0.7948,
+        "aupro": 0.5549
+      },
+      {
+        "rgb_feature": "dinov3",
+        "branch": "rgb",
+        "image_auroc": 0.6297,
+        "pixel_auroc": 0.7313,
+        "aupro": 0.4501
+      },
+      {
+        "rgb_feature": "dinov2",
+        "branch": "geo",
+        "image_auroc": 0.5610,
+        "pixel_auroc": 0.6564,
+        "aupro": 0.2938
+      },
+      {
+        "rgb_feature": "dinov3",
+        "branch": "geo",
+        "image_auroc": 0.5610,
+        "pixel_auroc": 0.6564,
+        "aupro": 0.2938
+      },
+      {
+        "rgb_feature": "dinov2",
+        "branch": "cross",
+        "image_auroc": 0.6335,
+        "pixel_auroc": 0.7730,
+        "aupro": 0.5218
+      },
+      {
+        "rgb_feature": "dinov3",
+        "branch": "cross",
+        "image_auroc": 0.5987,
+        "pixel_auroc": 0.7082,
+        "aupro": 0.3825
+      }
+    ],
+    "main_findings": [
+      "DINOv2 is currently better than DINOv3 under this residual framework.",
+      "The geo branch is identical between DINOv2 and DINOv3 because it does not depend on the RGB backbone.",
+      "DINOv3 produces larger residual scores, but normal samples also become much more variable.",
+      "DINOv3 is especially unstable under low-shot settings such as k=1.",
+      "DINOv3 still shows local potential in some categories such as foam, potato and tire, so it should be treated as a high-sensitivity feature source that needs calibration."
+    ],
+    "normal_score_stability": {
+      "rgb_normal_std_dinov2": 2.414,
+      "rgb_normal_std_dinov3": 5.162,
+      "cross_normal_std_dinov2": 14.949,
+      "cross_normal_std_dinov3": 66.870,
+      "interpretation": "DINOv3 has much higher normal residual variance, which supports the need for state-normalized residual and reliability routing."
+    }
+  },
+  "recommended_next_runs": [
+    {
+      "priority": 1,
+      "name": "DINOv2 main candidate with valid patch filter",
+      "reason": "DINOv2 is already more stable. Adding valid patch filtering is the most likely low-risk improvement for the main result.",
+      "command": "python experiments/run_residual_disentanglement.py --dataset mvtec3d --rgb_feature dinov2 --device cuda --distance_device cuda --geo_adapter surface --use_valid_patch_filter --use_rgb_texture_adapter --use_surface_state --use_state_memory --use_residual_deviation_adapter --use_surface_reliability_routing --use_cross_mapping --k_shots 1 2 4 8 16 --repeats 5 --output_dir outputs/residual_disentanglement_dinov2_surface_adapter_vfilter_full"
+    },
+    {
+      "priority": 2,
+      "name": "DINOv3 calibrated attempt with valid filter and ridge 0.01",
+      "reason": "Test whether DINOv3 normal residual variance can be reduced by valid filtering and stronger cross-mapping regularization.",
+      "command": "python experiments/run_residual_disentanglement.py --dataset mvtec3d --rgb_feature dinov3 --dinov3_model models\\dinov3-vitb16-pretrain-lvd1689m --device cuda --distance_device cuda --geo_adapter surface --use_valid_patch_filter --use_rgb_texture_adapter --use_surface_state --use_state_memory --use_residual_deviation_adapter --use_surface_reliability_routing --use_cross_mapping --cross_mapping_ridge 0.01 --k_shots 1 2 4 8 16 --repeats 5 --output_dir outputs/residual_disentanglement_dinov3_surface_adapter_vfilter_ridge001"
+    },
+    {
+      "priority": 3,
+      "name": "DINOv3 calibrated attempt with ridge 0.1",
+      "reason": "If ridge 0.01 is still unstable, test stronger regularization.",
+      "command": "Same as priority 2, but use --cross_mapping_ridge 0.1 and a new output_dir."
+    }
+  ],
+  "storage_cleanup_context": {
+    "observed_project_size": "Most of the size is in outputs, about 200 GB.",
+    "largest_output_dirs": [
+      {
+        "dir": "outputs/residual_disentanglement_dinov2_surface_adapter",
+        "size_gb": 76.5
+      },
+      {
+        "dir": "outputs/residual_disentanglement_enhanced",
+        "size_gb": 74.1
+      },
+      {
+        "dir": "outputs/residual_disentanglement_dinov3_surface_adapter",
+        "size_gb": 48.1
+      }
+    ],
+    "safe_cleanup_first": "Delete PNG visualization files in the three large experiment directories. This should free about 123 GB.",
+    "keep_for_future_visualization": [
+      "residual_maps.npz",
+      "residual_branch_metrics.csv",
+      "residual_samples.csv",
+      "run_config.json"
+    ],
+    "important_note": "If future residual re-plotting, failure analysis or paper figure selection is needed, keep NPZ files. PNG files can be regenerated from NPZ."
+  },
+  "paper_story_and_risks": {
+    "recommended_positioning": "Innovation 1 should be framed as surface-state-aware normal reference construction plus multi-source residual evidence disentanglement, not as simple RGB-3D residual extraction.",
+    "central_argument": "Normal residuals on industrial RGB-3D surfaces are heteroscedastic. Texture complexity, curvature, boundary proximity and point sparsity change the normal residual distribution. Therefore, query patches should be compared with surface-state-compatible normal references.",
+    "reviewer_risks": [
+      "If the method is presented only as DINOv2 RGB residual plus 3D residual plus cross residual, novelty is weak.",
+      "The paper needs ablations proving that state-aware memory and residual deviation reduce false alarms while preserving defect response.",
+      "Do not claim DINOv3 is automatically better. Current results show DINOv2 is more stable, while DINOv3 needs calibration."
+    ]
+  },
+  "suggested_questions_for_web_analysis": [
+    "How can DINOv3's high sensitivity be converted into a residual calibration contribution instead of a simple backbone replacement?",
+    "How should state-normalized residual be mathematically formulated to differ from ordinary memory-bank nearest neighbor residual?",
+    "How can the observation that DINOv2 outperforms DINOv3 be turned into method motivation?",
+    "What ablation table best proves the contribution of surface-state-aware residual reference construction?",
+    "How should the three residual maps from innovation 1 be connected to innovation 2, residual calibration and reliable fusion?"
+  ]
+}

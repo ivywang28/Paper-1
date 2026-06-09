@@ -1,0 +1,46 @@
+workflow: workflow6_1_fg_trem_diagnostic
+purpose: diagnose Workflow 6.0 FG-TREM branch failures without adding new models or final fusion
+
+default_paths:
+  workflow6_dir: outputs/workflow6_0_fg_trem_real_3cls
+  output_dir: outputs/workflow6_1_fg_trem_diagnostic_real_3cls
+  report_path: reports/workflow6_1_fg_trem_diagnostic_report.md
+  single_input_dir: outputs/residual_disentanglement_dinov2_singlelayer_surface_adapter_vfilter_probe
+  data_root: D:/LAAAAAB/LAB-Paper/Paper-2/data/mvtec_3d/mvtec_3d_anomaly_detection
+
+diagnostic_scope:
+  categories:
+    - foam
+    - bagel
+    - potato
+  max_samples_per_category: 3
+  no_final_fusion: true
+  no_gating_router_or_reliability_selection: true
+  no_test_gt_for_training_or_tuning: true
+
+outputs:
+  rgb:
+    - workflow6_1_rgb_diagnostic.csv
+    - H_rgb_old_vs_new_comparison.csv
+    - H_rgb_feature_source_check.txt
+    - H_rgb_patch_grid_check.txt
+    - H_rgb_metric_protocol_check.txt
+  geo:
+    - workflow6_1_geo_extraction_check.csv
+    - workflow6_1_geo_training_diagnostic.csv
+    - workflow6_1_geo_embedding_stats.csv
+    - workflow6_1_geo_memory_distance_stats.csv
+    - workflow6_1_geo_region_vs_peak.csv
+    - workflow6_1_geo_d8_vs_g4_category_comparison.csv
+  cross:
+    - workflow6_1_cross_pair_stats.csv
+    - workflow6_1_cross_training_diagnostic.csv
+    - workflow6_1_cross_positive_negative_separation.csv
+    - workflow6_1_cross_memory_distance_stats.csv
+    - workflow6_1_cross_r2_unique_leakage.csv
+    - workflow6_1_cross_geo_source_comparison.csv
+  tri:
+    - workflow6_1_tri_residual_strength.csv
+    - workflow6_1_tri_residual_nonredundancy.csv
+    - workflow6_1_tri_residual_perturbation.csv
+    - workflow6_1_tri_residual_failure_cases.csv
